@@ -16,10 +16,10 @@
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.udereva.app"
+      "bundleIdentifier": "com.ingissa.navcore.poc"
     },
     "android": {
-      "package": "com.udereva.app",
+      "package": "com.ingissa.navcore.poc",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",

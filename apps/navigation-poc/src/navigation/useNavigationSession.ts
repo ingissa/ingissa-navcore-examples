@@ -29,7 +29,7 @@ export function useNavigationSession(
       isDev: false,
       // Must match the `bid` claim in a Navcore Suite license. The default
       // mirrors app.json while allowing a white-label build to override it.
-      applicationId: process.env.EXPO_PUBLIC_NAVCORE_APPLICATION_ID || 'com.udereva.app',
+      applicationId: process.env.EXPO_PUBLIC_NAVCORE_APPLICATION_ID || 'com.ingissa.navcore.poc',
       ...(process.env.EXPO_PUBLIC_NAVCORE_LICENSE_KEY
         ? { licenseKey: process.env.EXPO_PUBLIC_NAVCORE_LICENSE_KEY }
         : {}),
