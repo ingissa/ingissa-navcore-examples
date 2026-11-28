@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform } from 'react-native';
 import type { LicenseStatus, NavCoreOptions, NavInstruction } from '@ingissa/navcore-core';
 import { useNavCore } from '@ingissa/navcore-react-native';
 import { TelemetryClient, attachNavCoreTelemetry } from '@ingissa/navcore-telemetry';
@@ -58,8 +57,13 @@ export function useNavigationSession(
       applicationId: options.applicationId,
       licenseKey: options.licenseKey,
       environment: __DEV__ ? 'development' : 'production',
-      platform: Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'unknown',
-      osVersion: String(Platform.Version ?? ''),
+      platform:
+        process.env.EXPO_OS === 'ios'
+          ? 'ios'
+          : process.env.EXPO_OS === 'android'
+            ? 'android'
+            : 'unknown',
+      osVersion: '',
       sdkVersion: '2.1.0',
     });
 
