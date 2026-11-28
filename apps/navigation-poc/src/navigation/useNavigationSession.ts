@@ -51,7 +51,7 @@ export function useNavigationSession(
   });
 
   useEffect(() => {
-    const enabled = process.env.EXPO_PUBLIC_NAVCORE_TELEMETRY_ENABLED !== 'false';
+    const enabled = process.env.EXPO_PUBLIC_NAVCORE_TELEMETRY_ENABLED === 'true';
     const client = new TelemetryClient({
       enabled,
       endpoint: process.env.EXPO_PUBLIC_NAVCORE_TELEMETRY_ENDPOINT || 'https://navcore-license-server.vercel.app',
