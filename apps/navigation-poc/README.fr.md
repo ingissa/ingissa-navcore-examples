@@ -81,7 +81,7 @@ cp .env.example .env
 
 ```env
 APP_VARIANT=development
-EXPO_PUBLIC_ROUTE_MODE=valhalla
+EXPO_PUBLIC_ROUTE_MODE=fixture
 EXPO_PUBLIC_VALHALLA_URL=http://10.0.2.2:8002
 EXPO_PUBLIC_NAVCORE_LICENSE_KEY=<votre-token-de-licence>
 EXPO_PUBLIC_NAVCORE_APPLICATION_ID=com.ingissa.navcore.poc
@@ -89,10 +89,10 @@ EXPO_PUBLIC_NAVCORE_DEV_MODE=false
 ```
 
 > [!NOTE]
-> `10.0.2.2` est l'adresse de l'hôte depuis un émulateur Android. Sur device physique, utiliser l'IP locale de la machine hébergeant Valhalla.
+> `EXPO_PUBLIC_ROUTE_MODE=fixture` est le mode par défaut afin que l'application fonctionne immédiatement avec les fixtures JSON embarquées, sans serveur Valhalla.
 
 > [!NOTE]
-> `EXPO_PUBLIC_ROUTE_MODE=fixture` permet de tester sans serveur Valhalla en utilisant les fixtures JSON embarquées.
+> Pour utiliser un serveur Valhalla local, passez `EXPO_PUBLIC_ROUTE_MODE=valhalla`. `10.0.2.2` pointe vers la machine hôte depuis un émulateur Android ; sur appareil physique, utilisez l'IP locale de la machine hébergeant Valhalla.
 
 > [!NOTE]
 > `EXPO_PUBLIC_NAVCORE_DEV_MODE=true` (`isDev: true`) déverrouille les modules Pro **uniquement en développement**. En build de production (`globalThis.__DEV__ === false` ou `NODE_ENV === 'production'`), `isDev` est ignoré et une clé Suite liée à `applicationId` est requise.

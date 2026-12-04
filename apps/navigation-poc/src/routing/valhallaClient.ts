@@ -154,10 +154,10 @@ export class FixtureRoutingProvider implements RoutingProvider {
 }
 
 export function createRoutingProvider(mode: string | undefined, baseUrl: string | undefined) {
-  if (mode === 'fixture') {
-    return new FixtureRoutingProvider();
+  if (mode === 'valhalla') {
+    return new ValhallaClient(baseUrl ?? '');
   }
-  return new ValhallaClient(baseUrl ?? '');
+  return new FixtureRoutingProvider();
 }
 
 export function lastCoordinate(route: NeutralRoute): Coordinate {

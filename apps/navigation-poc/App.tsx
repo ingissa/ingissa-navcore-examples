@@ -21,7 +21,7 @@ import { routeProgress, distanceBetween } from './src/routing/routeMetrics.ts';
 import { createRoutingProvider, lastCoordinate } from './src/routing/valhallaClient.ts';
 import keyModeFixtures from './tests/fixtures/navigation/key-mode-fixtures.json';
 
-const routingMode = process.env.EXPO_PUBLIC_ROUTE_MODE === 'fixture' ? 'fixture' : 'valhalla';
+const routingMode = process.env.EXPO_PUBLIC_ROUTE_MODE === 'valhalla' ? 'valhalla' : 'fixture';
 const replayDiagnosticsEnabled =
   process.env.EXPO_PUBLIC_NAVCORE_REPLAY_DIAGNOSTICS === 'true';
 const replaySampleDiagnosticsEnabled =
