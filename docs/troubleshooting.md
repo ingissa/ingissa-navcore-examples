@@ -146,3 +146,26 @@ error TS2307: Cannot find module '@ingissa/navcore-headless' or its correspondin
 ### Solution
 - For automated testing and CI: Use `@ingissa/navcore-simulator/node`, which operates headlessly in any environment.
 - For map rendering: Render vehicle markers and routes directly using your map library's native components (`react-native-maps`, `@rnmapbox/maps`, or MapLibre GL) by reading state from `nav.update()` or `useNavSelector()`.
+
+---
+
+## 6. Expo Dev Client: `No development build (com.ingissa.navcore.poc) for this project is installed`
+
+### Symptom
+```text
+CommandError: No development build (com.ingissa.navcore.poc) for this project is installed. Please make and install a development build on the device first.
+```
+
+### Cause
+`apps/navigation-poc` uses native libraries (`@maplibre/maplibre-react-native`, `expo-location`, `expo-dev-client`) that are not bundled in Expo Go. Running `npx expo start --dev-client` only starts the Metro bundler and looks for an already-installed native binary (`com.ingissa.navcore.poc`) on your emulator/device.
+
+### Solution
+1. Configure `.env` first (`cp .env.example .env`) so `APP_VARIANT=development` is active.
+2. Build and install the native development build onto your running Android emulator or connected device:
+   ```bash
+   npx expo run:android   # or: npx expo run:ios (macOS)
+   ```
+3. On subsequent sessions (when `com.ingissa.navcore.poc` is already installed on that emulator/device), you can start Metro directly with:
+   ```bash
+   npx expo start --dev-client
+   ```

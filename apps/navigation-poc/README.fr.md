@@ -53,8 +53,11 @@ GPS fix
 
 - Node.js 20+
 - `npx expo` (Expo CLI)
-- Émulateur Android ou device physique Android avec Expo Dev Client
-- Serveur Valhalla local (voir [Directions Providers](../../docs/directions-providers.md)) ou mode fixture
+- Émulateur Android ou appareil physique Android (débogage USB activé)
+- **Outillage de build natif** (requis pour `@maplibre/maplibre-react-native` — Expo Go n'est **pas** compatible) :
+  - **Android** : Android Studio / Android SDK + JDK 17 (`ANDROID_HOME` configuré) pour `npx expo run:android`
+  - **iOS** (macOS uniquement) : Xcode + CocoaPods pour `npx expo run:ios`
+- Serveur Valhalla local (voir [Directions Providers](../../docs/directions-providers.md)) ou mode `EXPO_PUBLIC_ROUTE_MODE=fixture`
 - Clé de licence NavCore Suite pour les modules Pro en production (voir [Licensing & Offline Verification](../../docs/licensing.md))
 
 ---
@@ -98,12 +101,28 @@ EXPO_PUBLIC_NAVCORE_DEV_MODE=false
 
 ## Lancement
 
-```bash
-# Dev server
-npx expo start --dev-client
+> [!IMPORTANT]
+> Comme `navigation-poc` embarque des modules natifs (`@maplibre/maplibre-react-native`, `expo-location`), **lancer directement `npx expo start --dev-client` sur un émulateur ou téléphone vierge échoue avec l'erreur** :
+> `CommandError: No development build (com.ingissa.navcore.poc) for this project is installed.`
+> Il faut d'abord compiler et installer le development build (`npx expo run:android` ou `npx expo run:ios`).
 
-# Build Android direct
+### 1. Premier lancement (ou après ajout de dépendance native / changement de `APP_VARIANT`)
+
+Démarrez votre émulateur Android (ou branchez un appareil en ADB), puis exécutez :
+
+```bash
+# Compile l'app Android native (com.ingissa.navcore.poc), l'installe et lance Metro
 npx expo run:android
+
+# Ou sous macOS pour iOS :
+npx expo run:ios
+```
+
+### 2. Lancements suivants (une fois `com.ingissa.navcore.poc` installé)
+
+```bash
+# Démarre uniquement le serveur Metro pour le code JS/TS
+npx expo start --dev-client
 ```
 
 ---

@@ -19,13 +19,22 @@ ingissa-navcore-examples/
 
 ### Running the Primary App (`navigation-poc`)
 
+> [!IMPORTANT]
+> `navigation-poc` uses native map modules (`@maplibre/maplibre-react-native`), so it **cannot run in Expo Go**. You must build and install the custom Expo development client (`com.ingissa.navcore.poc`) once before using `expo start --dev-client`.
+
 ```bash
 cd apps/navigation-poc
 npm install
+cp .env.example .env
+
+# First run (or after native dependency changes): build & install the dev client on Android/iOS
+npx expo run:android   # or: npx expo run:ios (macOS)
+
+# Subsequent JS-only runs (once com.ingissa.navcore.poc is installed):
 npx expo start --dev-client
 ```
 
-See [`apps/navigation-poc/README.md`](./apps/navigation-poc/README.md) ([Version française](./apps/navigation-poc/README.fr.md)) for full instructions and scenario guide.
+See [`apps/navigation-poc/README.md`](./apps/navigation-poc/README.md) ([Version française](./apps/navigation-poc/README.fr.md)) for full instructions (including Android SDK / JDK prerequisites, fixture mode, and scenario guide).
 
 ---
 
