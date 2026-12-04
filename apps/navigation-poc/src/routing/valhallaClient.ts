@@ -153,11 +153,13 @@ export class FixtureRoutingProvider implements RoutingProvider {
   }
 }
 
+export const DEFAULT_VALHALLA_URL = 'https://valhalla1.openstreetmap.de';
+
 export function createRoutingProvider(mode: string | undefined, baseUrl: string | undefined) {
-  if (mode === 'valhalla') {
-    return new ValhallaClient(baseUrl ?? '');
+  if (mode === 'fixture') {
+    return new FixtureRoutingProvider();
   }
-  return new FixtureRoutingProvider();
+  return new ValhallaClient(baseUrl?.trim() || DEFAULT_VALHALLA_URL);
 }
 
 export function lastCoordinate(route: NeutralRoute): Coordinate {

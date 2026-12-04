@@ -1,6 +1,6 @@
 # NavCore Navigation POC
 
-> **Official primary example** for NavCore SDK **2.1.0** — Expo / React Native application demonstrating a complete turn-by-turn navigation pipeline with MapLibre and local Valhalla routing.
+> **Official primary example** for NavCore SDK **2.1.0** — Expo / React Native application demonstrating a complete turn-by-turn navigation pipeline with MapLibre and Valhalla routing.
 >
 > [Version française (README.fr.md)](./README.fr.md)
 
@@ -12,7 +12,7 @@ This directory is the official POC integration inside `ingissa-navcore-examples`
 
 | Feature | Details |
 |---|---|
-| **End-to-end navigation** | Local Valhalla → NavCore → MapLibre rendering |
+| **End-to-end navigation** | Valhalla → NavCore → MapLibre rendering |
 | **Live deviation from current position** | `"Simulate deviation here"` button — without resetting the route |
 | **OFF_ROUTE confirmation** | NavCore FSM: 2-second window driven by GPS timestamps |
 | **Valhalla rerouting** | Recalculates from the exact off-corridor position to the original destination |
@@ -57,7 +57,7 @@ GPS fix
 - **Native build toolchain** (required for `@maplibre/maplibre-react-native` — Expo Go is **not** supported):
   - **Android**: Android Studio / Android SDK + JDK 17 (`ANDROID_HOME` configured) for `npx expo run:android`
   - **iOS** (macOS only): Xcode + CocoaPods for `npx expo run:ios`
-- Local Valhalla server (see [Directions Providers](../../docs/directions-providers.md)) or `EXPO_PUBLIC_ROUTE_MODE=fixture`
+- Internet connectivity (uses `https://valhalla1.openstreetmap.de` by default — see [Directions Providers](../../docs/directions-providers.md) for local Valhalla, or set `EXPO_PUBLIC_ROUTE_MODE=fixture` for offline fixtures)
 - Optional NavCore Suite license key for Pro modules in production (see [Licensing & Offline Verification](../../docs/licensing.md))
 
 ---
@@ -81,18 +81,18 @@ Edit `.env`:
 
 ```env
 APP_VARIANT=development
-EXPO_PUBLIC_ROUTE_MODE=fixture
-EXPO_PUBLIC_VALHALLA_URL=http://10.0.2.2:8002
+EXPO_PUBLIC_ROUTE_MODE=valhalla
+EXPO_PUBLIC_VALHALLA_URL=https://valhalla1.openstreetmap.de
 EXPO_PUBLIC_NAVCORE_LICENSE_KEY=<your-license-key>
 EXPO_PUBLIC_NAVCORE_APPLICATION_ID=com.ingissa.navcore.poc
 EXPO_PUBLIC_NAVCORE_DEV_MODE=false
 ```
 
 > [!NOTE]
-> `EXPO_PUBLIC_ROUTE_MODE=fixture` is the default so the app runs out of the box using bundled JSON route fixtures without needing a Valhalla server.
+> By default, `.env.example` uses the public Valhalla instance (`https://valhalla1.openstreetmap.de`) so the app routes live out of the box without running a local server.
 
 > [!NOTE]
-> To use live local routing instead, set `EXPO_PUBLIC_ROUTE_MODE=valhalla`. `10.0.2.2` resolves to the host machine from an Android emulator; on a physical device, use the local LAN IP of the machine running Valhalla.
+> To point at a local Valhalla server instead, set `EXPO_PUBLIC_VALHALLA_URL=http://10.0.2.2:8002` (from an Android emulator) or your machine's LAN IP (from a physical device). Set `EXPO_PUBLIC_ROUTE_MODE=fixture` to use offline bundled JSON fixtures instead.
 
 > [!NOTE]
 > `EXPO_PUBLIC_NAVCORE_DEV_MODE=true` (`isDev: true`) unlocks Pro modules **only in non-production builds**. In release/production builds (`globalThis.__DEV__ === false` or `NODE_ENV === 'production'`), `isDev` is ignored and a valid Suite license key bound to `applicationId` is required for Pro modules.

@@ -18,10 +18,14 @@ import {
   type RerouteStatus,
 } from './src/navigation/navigationViewModel.ts';
 import { routeProgress, distanceBetween } from './src/routing/routeMetrics.ts';
-import { createRoutingProvider, lastCoordinate } from './src/routing/valhallaClient.ts';
+import {
+  createRoutingProvider,
+  DEFAULT_VALHALLA_URL,
+  lastCoordinate,
+} from './src/routing/valhallaClient.ts';
 import keyModeFixtures from './tests/fixtures/navigation/key-mode-fixtures.json';
 
-const routingMode = process.env.EXPO_PUBLIC_ROUTE_MODE === 'valhalla' ? 'valhalla' : 'fixture';
+const routingMode = process.env.EXPO_PUBLIC_ROUTE_MODE === 'fixture' ? 'fixture' : 'valhalla';
 const replayDiagnosticsEnabled =
   process.env.EXPO_PUBLIC_NAVCORE_REPLAY_DIAGNOSTICS === 'true';
 const replaySampleDiagnosticsEnabled =
@@ -59,10 +63,11 @@ const wrongTurnReplaySamples = wrongTurnFixture.samples.map((sample) => ({
   coordinate: [sample.coordinate[0], sample.coordinate[1]] as Coordinate,
 }));
 const appJsStartedAt = Date.now();
-const provider: RoutingProvider = createRoutingProvider(
-  routingMode,
-  process.env.EXPO_PUBLIC_VALHALLA_URL,
+const valhallaBaseUrl = process.env.EXPO_PUBLIC_VALHALLA_URL?.trim() || DEFAULT_VALHALLA_URL;
+const isLocalValhalla = /^https?:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(:|\/|$)/i.test(
+  valhallaBaseUrl,
 );
+const provider: RoutingProvider = createRoutingProvider(routingMode, valhallaBaseUrl);
 const demoTrip = {
   origin: [-7.59, 33.57] as Coordinate,
   destination: [-7.585, 33.575] as Coordinate,
@@ -1226,7 +1231,16 @@ export default function App() {
                   : 'Normal route replay'
               }
             />
-            <Diagnostic label="Route provider" value={routingMode === 'valhalla' ? 'Valhalla (local)' : 'Fixture provider'} />
+            <Diagnostic
+              label="Route provider"
+              value={
+                routingMode === 'valhalla'
+                  ? isLocalValhalla
+                    ? 'Valhalla (local)'
+                    : 'Valhalla (public)'
+                  : 'Fixture provider'
+              }
+            />
             <Diagnostic
               label="Corridor decision"
               value={navigation.distanceToRoute > navigation.corridor ? 'OUTSIDE' : 'INSIDE'}
