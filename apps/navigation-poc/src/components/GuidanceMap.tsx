@@ -251,7 +251,10 @@ export const GuidanceMap = memo(function GuidanceMap({
     : bearing;
 
   return (
-    <View style={StyleSheet.absoluteFill}>
+    // This POC has no map-tap interaction. Disable hit testing for MapLibre's
+    // native full-screen surface so it cannot swallow presses intended for the
+    // navigation controls rendered above it on Android.
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <MapView
         style={StyleSheet.absoluteFill}
         mapStyle="https://tiles.openfreemap.org/styles/liberty"

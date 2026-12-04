@@ -1397,6 +1397,7 @@ const styles = StyleSheet.create({
   loadingText: { color: '#334155', textAlign: 'center' },
   topCard: {
     position: 'absolute',
+    zIndex: 10,
     top: 52,
     left: 16,
     right: 16,
@@ -1468,6 +1469,7 @@ const styles = StyleSheet.create({
   navigationHudValue: { color: '#0f172a', fontSize: 11, fontWeight: '800', letterSpacing: 0.15 },
   bottomCard: {
     position: 'absolute',
+    zIndex: 10,
     left: 16,
     right: 16,
     bottom: 20,
