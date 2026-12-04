@@ -592,6 +592,21 @@ export function useReplaySource(
     setIsPlaying(true);
   };
 
+  const stopRoute = () => {
+    logTimestampedReplayStopped('Navigation was stopped by the user.');
+    timestampedReplayAbortRef.current?.abort();
+    timestampedReplayAbortRef.current = null;
+    timestampedReplayStartTimestampRef.current = null;
+    timestampedReplayStartClockRef.current = null;
+    setWrongTurnActive(false);
+    setWrongTurnElapsedMs(0);
+    setCapturedTraceIndex(0);
+    setCurrentPositionDeviationSamples(undefined);
+    setReplayScenario('wrong-turn');
+    setElapsedSeconds(0);
+    setIsPlaying(false);
+  };
+
   return {
     position,
     elapsedSeconds,
@@ -628,5 +643,6 @@ export function useReplaySource(
     deviationScenarioActive:
       wrongTurnActive && replayScenario === 'deviation-from-current-position',
     restartRoute,
+    stopRoute,
   };
 }

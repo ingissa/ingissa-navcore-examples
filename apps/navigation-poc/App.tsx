@@ -80,6 +80,23 @@ function formatDistance(meters: number) {
   return meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(meters))} m`;
 }
 
+function formatRemainingTime(seconds: number | null | undefined) {
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) {
+    return '--';
+  }
+  const totalMinutes = Math.ceil(seconds / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return hours > 0 ? `${hours} h ${minutes.toString().padStart(2, '0')} min` : `${minutes} min`;
+}
+
+function formatArrivalTime(etaMs: number | null | undefined) {
+  if (etaMs == null || !Number.isFinite(etaMs)) {
+    return '--';
+  }
+  return new Date(etaMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
 function logReroutePhase(
   phase: string,
   details: Record<string, unknown>,
@@ -117,6 +134,7 @@ export default function App() {
   // starts at the current GPS position.
   const [deviationTrail, setDeviationTrail] = useState<Coordinate[]>([]);
   const [sessionKey, setSessionKey] = useState(0);
+  const [isNavigationActive, setIsNavigationActive] = useState(true);
   const [positionSource, setPositionSource] = useState<'replay' | 'gps'>('replay');
   const [routeOrigin, setRouteOrigin] = useState<Coordinate>(demoTrip.origin);
   const liveLocation = useForegroundLocation();
@@ -192,6 +210,7 @@ export default function App() {
     route,
     activePosition,
     positionSource === 'replay' && replay.timestampedReplayActive,
+    isNavigationActive,
   );
   replaySampleEngineRef.current = navigation.engine;
   const startAtomicSession = navigation.startAtomicSession;
@@ -537,6 +556,9 @@ export default function App() {
   }, [routeOrigin, routeRetryCount]);
 
   useEffect(() => {
+    if (!isNavigationActive) {
+      return;
+    }
     latestPosition.current = activePosition;
     const raw = activePosition?.coordinate;
     const snapped = navigation.snappedCoord;
@@ -560,11 +582,12 @@ export default function App() {
     if (snapped) {
       setSnappedTrail((trail) => appendTrailPoint(trail, snapped));
     }
-  }, [activePosition, navigation.snappedCoord]);
+  }, [activePosition, isNavigationActive, navigation.snappedCoord]);
 
   const liveSessionRouteRef = useRef<NeutralRoute | null>(null);
   useEffect(() => {
     if (
+      !isNavigationActive ||
       positionSource !== 'gps' ||
       !route ||
       !liveLocation.position ||
@@ -578,7 +601,7 @@ export default function App() {
       liveSessionRouteRef.current = null;
       console.error('[navigation-poc] Foreground GPS navigation could not start.', error);
     });
-  }, [liveLocation.position, liveLocation.status, positionSource, route, startAtomicSession]);
+  }, [isNavigationActive, liveLocation.position, liveLocation.status, positionSource, route, startAtomicSession]);
 
   const requestReroute = useCallback(async () => {
     const currentPosition = latestPosition.current;
@@ -859,8 +882,8 @@ export default function App() {
   }, []);
 
   useRerouteOnOffRoute(
-    isOffRoute,
-    Boolean(route && latestPosition.current),
+    isNavigationActive && isOffRoute,
+    Boolean(isNavigationActive && route && latestPosition.current),
     requestReroute,
     clearOffRouteReroute,
     markOffRouteReroutePending,
@@ -909,20 +932,44 @@ export default function App() {
     setDeviationTrail([]);
     setSimulatedDeviationPath([]);
     previousRawPositionRef.current = null;
-
-    const originalRoute = initialRouteRef.current;
-    if (originalRoute) {
-      setRoute(originalRoute);
-    }
-
+    initialRouteRef.current = null;
+    navigation.stopNavigation();
     replay.restartRoute();
     liveLocation.stop();
     liveSessionRouteRef.current = null;
     setPositionSource('replay');
     setRouteOrigin(demoTrip.origin);
+    setRoute(null);
+    setRouteError(null);
+    setRouteRetryCount((count) => count + 1);
+    setIsNavigationActive(true);
     setSessionKey((prev) => prev + 1);
-    console.info('[navigation-poc] Route, replay, and navigation state reset');
-  }, [liveLocation, replay, sessionKey]);
+    console.info('[navigation-poc] Demo reset to its initial route and replay state');
+  }, [liveLocation, navigation, replay, sessionKey]);
+
+  const handleStopNavigation = useCallback(() => {
+    cancelRouteRenderDeadlineRef.current();
+    cancelRouteRenderDeadlineRef.current = () => {};
+    rerouteAttemptsRef.current?.cancel();
+    pendingReplayStartSessionKeyRef.current = null;
+    pendingRenderedRerouteRef.current = null;
+    navigation.stopNavigation();
+    replay.stopRoute();
+    liveLocation.stop();
+    liveSessionRouteRef.current = null;
+    latestPosition.current = null;
+    previousRawPositionRef.current = null;
+    setPositionSource('replay');
+    setIsNavigationActive(false);
+    setRerouteStatus('idle');
+    setReplayResetting(false);
+    setRerouteDurationMs(null);
+    setRawTrail([]);
+    setSnappedTrail([]);
+    setDeviationTrail([]);
+    setSimulatedDeviationPath([]);
+    console.info('[navigation-poc] Navigation stopped by the user.');
+  }, [liveLocation, navigation, replay]);
 
   const handleStartLiveGps = useCallback(() => {
     cancelRouteRenderDeadlineRef.current();
@@ -936,6 +983,7 @@ export default function App() {
       (initialPosition) => {
         liveSessionRouteRef.current = null;
         latestPosition.current = initialPosition;
+        setIsNavigationActive(true);
         setPositionSource('gps');
         setRouteOrigin(initialPosition.coordinate);
         setRawTrail([initialPosition.coordinate]);
@@ -976,7 +1024,7 @@ export default function App() {
   }, [handleRestart, sessionKey]);
   const handleDeviationFromCurrentPosition = useCallback(() => {
     const startingPosition = latestPosition.current ?? activePosition;
-    if (!route || !startingPosition || navigation.lifecycleState !== 'ON_ROUTE') {
+    if (!isNavigationActive || !route || !startingPosition || navigation.lifecycleState !== 'ON_ROUTE') {
       console.warn('[navigation-poc] A current on-route vehicle position is required before simulating a deviation.');
       return;
     }
@@ -998,18 +1046,18 @@ export default function App() {
       confirmationWindowMs: 2_000,
       samples: path.length,
     })}`);
-  }, [activePosition, navigation.lifecycleState, replay, route]);
+  }, [activePosition, isNavigationActive, navigation.lifecycleState, replay, route]);
 
   const autoStartDoneRef = useRef(false);
   useEffect(() => {
-    if (!route || autoStartDoneRef.current || navigation.lifecycleState !== 'ON_ROUTE') return;
+    if (!isNavigationActive || !route || autoStartDoneRef.current || navigation.lifecycleState !== 'ON_ROUTE') return;
     const autoScenario = process.env.EXPO_PUBLIC_NAVCORE_AUTO_SCENARIO;
     if (autoScenario === 'missed-turn-straight' || autoScenario === 'missed-turn-straight-stall' || autoScenario === 'wrong-turn') {
       autoStartDoneRef.current = true;
       console.info(`[navigation-poc] AUTO_START_TRIGGERED ${JSON.stringify({ scenario: autoScenario })}`);
       handleReplayScenario(autoScenario);
     }
-  }, [route, navigation.lifecycleState, handleReplayScenario]);
+  }, [isNavigationActive, route, navigation.lifecycleState, handleReplayScenario]);
 
   const progress = useMemo(
     () => (route ? routeProgress(route, navigation.progressIndex) : null),
@@ -1060,16 +1108,16 @@ export default function App() {
     <SafeAreaView style={styles.screen}>
       <GuidanceMap
         route={route}
-        rawGpsPosition={activePosition}
-        corePosition={navigation.ghostCoord}
-        proSnappedPosition={navigation.snappedCoord}
+        rawGpsPosition={isNavigationActive ? activePosition : null}
+        corePosition={isNavigationActive ? navigation.ghostCoord : null}
+        proSnappedPosition={isNavigationActive ? navigation.snappedCoord : null}
         bearing={navigation.bearing}
         rawTrail={rawTrail}
         snappedTrail={snappedTrail}
         deviationTrail={deviationTrail}
         simulatedDeviationPath={simulatedDeviationPath}
         alertState={navigation.alertState}
-        isOffRoute={isOffRoute}
+        isOffRoute={isNavigationActive && isOffRoute}
         isDeviationScenarioActive={replay.deviationScenarioActive}
         distanceToRoute={navigation.distanceToRoute}
         corridor={navigation.corridor}
@@ -1087,17 +1135,33 @@ export default function App() {
           </Text>
         ) : null}
         <Text style={styles.instruction} numberOfLines={2}>
-          {rerouteStatus === 'idle' && navigation.lifecycleState === 'ON_ROUTE'
+          {!isNavigationActive
+            ? 'Navigation stopped'
+            : rerouteStatus === 'idle' && navigation.lifecycleState === 'ON_ROUTE'
             ? instructionState.next?.text ?? 'Route active'
             : viewModel.bannerMessage}
         </Text>
         <Text style={styles.subInstruction}>
-          {rerouteStatus === 'idle' && navigation.lifecycleState === 'ON_ROUTE'
+          {!isNavigationActive
+            ? 'Reset the demo or start live GPS to create a new navigation session.'
+            : rerouteStatus === 'idle' && navigation.lifecycleState === 'ON_ROUTE'
             ? `${instructionState.current ? `Current: ${instructionState.current.text}` : 'Preparing guidance'}${
                 instructionState.next ? `  ·  In ${formatDistance(instructionState.metersToNext)}` : ''
               }`
             : `Lifecycle ${navigation.lifecycleState} · off-route ${navigation.offRouteState}`}
         </Text>
+        <View style={styles.etaRow}>
+          <Text style={styles.etaLabel}>ARRIVAL</Text>
+          <Text style={styles.etaValue}>
+            {navigation.eta ? `${formatArrivalTime(navigation.eta.etaMs)} · ${formatRemainingTime(navigation.eta.etaSeconds)}` : '--'}
+          </Text>
+          <Text style={styles.etaMeta}>{navigation.eta?.isReliable ? 'rolling ETA' : 'estimating'}</Text>
+        </View>
+        {navigation.isTunnelMode ? (
+          <View style={styles.tunnelBanner}>
+            <Text style={styles.tunnelBannerText}>TUNNEL MODE · GPS LOST · POSITION ESTIMATED</Text>
+          </View>
+        ) : null}
         <View
           style={[
             styles.stateBanner,
@@ -1118,6 +1182,7 @@ export default function App() {
           ) : null}
         </View>
         <NavigationHudState
+          isNavigationActive={isNavigationActive}
           lifecycleState={navigation.lifecycleState}
           offRouteState={navigation.offRouteState}
           rerouteStatus={rerouteStatus}
@@ -1165,12 +1230,19 @@ export default function App() {
             <Text style={styles.secondaryButtonText}>{replay.speedMultiplier}x</Text>
           </Pressable>
           <Pressable
+            style={navigation.voiceEnabled ? styles.voiceButton : styles.voiceButtonDisabled}
+            onPress={() => navigation.setVoiceEnabled((enabled) => !enabled)}
+            accessibilityLabel={navigation.voiceEnabled ? 'Disable voice guidance' : 'Enable voice guidance'}
+          >
+            <Text style={styles.buttonText}>{navigation.voiceEnabled ? 'Voice on' : 'Voice off'}</Text>
+          </Pressable>
+          <Pressable
             style={[
               styles.deviateButton,
               replay.deviationScenarioActive ? styles.deviateButtonActive : null,
             ]}
             onPress={handleDeviationFromCurrentPosition}
-            disabled={replay.deviationScenarioActive || rerouteStatus !== 'idle'}
+            disabled={!isNavigationActive || replay.deviationScenarioActive || rerouteStatus !== 'idle'}
             testID="deviation-from-current-position"
             accessibilityLabel="Simulate a route deviation from the current vehicle position"
           >
@@ -1179,7 +1251,10 @@ export default function App() {
             </Text>
           </Pressable>
           <Pressable style={styles.restartButton} onPress={handleRestart}>
-            <Text style={styles.restartButtonText}>Reset All</Text>
+            <Text style={styles.restartButtonText}>Reset demo</Text>
+          </Pressable>
+          <Pressable style={styles.stopButton} onPress={handleStopNavigation}>
+            <Text style={styles.restartButtonText}>Stop navigation</Text>
           </Pressable>
         </View>
         {replay.deviationScenarioActive ? (
@@ -1253,6 +1328,10 @@ export default function App() {
             <Diagnostic label="Location accuracy" value={activePosition ? `${activePosition.accuracyMeters.toFixed(1)} m` : '--'} />
             <Diagnostic label="GPS speed" value={activePosition ? `${(activePosition.speedMetersPerSecond * 3.6).toFixed(1)} km/h` : '--'} />
             <Diagnostic label="Route progress" value={`${formatDistance(progress?.distanceMeters ?? 0)} / ${formatDistance(route.distanceMeters)}`} />
+            <Diagnostic label="Voice guidance" value={navigation.voiceEnabled ? 'Enabled (native TTS)' : 'Disabled'} />
+            <Diagnostic label="Last voice cue" value={navigation.lastVoiceCue?.text ?? '--'} />
+            <Diagnostic label="Estimated arrival" value={navigation.eta ? `${formatArrivalTime(navigation.eta.etaMs)} · ${formatRemainingTime(navigation.eta.etaSeconds)}` : '--'} />
+            <Diagnostic label="Tunnel mode" value={navigation.isTunnelMode ? `Estimated · GPS age ${Math.round(navigation.gpsAgeMs / 1000)} s` : 'GPS available'} />
           </View>
         ) : null}
       </View>
@@ -1262,10 +1341,12 @@ export default function App() {
 }
 
 function NavigationHudState({
+  isNavigationActive,
   lifecycleState,
   offRouteState,
   rerouteStatus,
 }: {
+  isNavigationActive: boolean;
   lifecycleState: string;
   offRouteState: string;
   rerouteStatus: RerouteStatus;
@@ -1273,14 +1354,16 @@ function NavigationHudState({
   const isChecking = offRouteState === 'DEVIATING';
   const isOffRoute = offRouteState === 'OFF_ROUTE';
   const isRerouting = rerouteStatus !== 'idle';
-  const state = isRerouting
+  const state = !isNavigationActive
+    ? 'STOPPED'
+    : isRerouting
     ? `RECALCULATING · ${rerouteStatus.toUpperCase()}`
     : isOffRoute
       ? 'OFF ROUTE · CONFIRMED'
       : isChecking
         ? 'DEVIATION · CONFIRMING FOR 2 s'
         : lifecycleState.replaceAll('_', ' ');
-  const tone = isOffRoute ? 'red' : isChecking ? 'amber' : isRerouting ? 'blue' : 'green';
+  const tone = !isNavigationActive ? 'blue' : isOffRoute ? 'red' : isChecking ? 'amber' : isRerouting ? 'blue' : 'green';
   const toneStyle =
     tone === 'red'
       ? styles.navigationHudRed
@@ -1329,6 +1412,12 @@ const styles = StyleSheet.create({
   scenarioLabel: { color: '#92400e', fontSize: 11, fontWeight: '800', marginTop: 6 },
   instruction: { color: '#0f172a', fontSize: 20, fontWeight: '700', marginTop: 6 },
   subInstruction: { color: '#475569', fontSize: 12, marginTop: 6 },
+  etaRow: { flexDirection: 'row', alignItems: 'baseline', gap: 7, marginTop: 10 },
+  etaLabel: { color: '#64748b', fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
+  etaValue: { color: '#0f172a', fontSize: 14, fontWeight: '800' },
+  etaMeta: { color: '#64748b', fontSize: 10, fontWeight: '600' },
+  tunnelBanner: { backgroundColor: '#312e81', borderColor: '#6366f1', borderWidth: 1, borderRadius: 8, marginTop: 9, paddingHorizontal: 10, paddingVertical: 7 },
+  tunnelBannerText: { color: '#e0e7ff', fontSize: 11, fontWeight: '800' },
   stateBanner: {
     borderRadius: 8,
     borderWidth: 1,
@@ -1399,6 +1488,8 @@ const styles = StyleSheet.create({
   buttonText: { color: '#fff', fontWeight: '700', fontSize: 12 },
   secondaryButton: { backgroundColor: '#334155', paddingHorizontal: 12, paddingVertical: 11, borderRadius: 12 },
   secondaryButtonText: { color: '#e2e8f0', fontWeight: '700', fontSize: 12 },
+  voiceButton: { backgroundColor: '#0f766e', paddingHorizontal: 12, paddingVertical: 11, borderRadius: 12 },
+  voiceButtonDisabled: { backgroundColor: '#64748b', paddingHorizontal: 12, paddingVertical: 11, borderRadius: 12 },
   deviateButton: {
     backgroundColor: '#d97706',
     paddingHorizontal: 13,
@@ -1424,6 +1515,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 12,
   },
+  stopButton: { backgroundColor: '#b91c1c', paddingHorizontal: 12, paddingVertical: 11, borderRadius: 12 },
   retryButton: { paddingTop: 10 },
   retryText: { color: '#fbbf24', fontSize: 12, fontWeight: '700' },
   diagnosticsToggle: { marginTop: 12, alignSelf: 'stretch', borderRadius: 9, borderWidth: 1, borderColor: '#475569', paddingHorizontal: 10, paddingVertical: 9 },

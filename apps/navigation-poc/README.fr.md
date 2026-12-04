@@ -21,6 +21,10 @@ Ce dossier est l'intégration officielle du POC dans `ingissa-navcore-examples`.
 | **Asset véhicule** | Symbole PNG avec bearing NavCore, positionné sur la coordonnée snappée |
 | **GPS foreground** | Permission et tracking réel sur device |
 | **Replay de scénarios** | Fixtures JSON de scénarios de navigation reproductibles |
+| **Guidage vocal natif** | `VoiceTriggerEngine` + `expo-speech`, activable depuis l'interface |
+| **Heure d'arrivée** | `ETAEngine` local : durée restante et heure d'arrivée estimée |
+| **Mode tunnel** | Dead reckoning quand le GPS devient obsolète, avec bannière explicite |
+| **Arrêt et reset** | Arrêt complet de la session ou rechargement de l'itinéraire initial |
 
 > [!IMPORTANT]
 > Ce POC démontre le comportement déterministe V2 clé : une sortie persistante du corridor fait évoluer l'état de `DEVIATING` vers `OFF_ROUTE` en utilisant les **timestamps GPS** (et non la vitesse de rendu React). Cela garantit un comportement déterministe indépendant des performances du device.
@@ -85,7 +89,7 @@ EXPO_PUBLIC_ROUTE_MODE=valhalla
 EXPO_PUBLIC_VALHALLA_URL=https://valhalla1.openstreetmap.de
 EXPO_PUBLIC_NAVCORE_LICENSE_KEY=<votre-token-de-licence>
 EXPO_PUBLIC_NAVCORE_APPLICATION_ID=com.ingissa.navcore.poc
-EXPO_PUBLIC_NAVCORE_DEV_MODE=false
+EXPO_PUBLIC_NAVCORE_DEV_MODE=true
 ```
 
 > [!NOTE]
@@ -95,7 +99,7 @@ EXPO_PUBLIC_NAVCORE_DEV_MODE=false
 > Pour utiliser un serveur Valhalla local à la place, définissez `EXPO_PUBLIC_VALHALLA_URL=http://10.0.2.2:8002` (depuis un émulateur Android) ou l'IP locale de votre machine (sur appareil physique). Passez `EXPO_PUBLIC_ROUTE_MODE=fixture` pour utiliser les fixtures JSON embarquées hors ligne.
 
 > [!NOTE]
-> `EXPO_PUBLIC_NAVCORE_DEV_MODE=true` (`isDev: true`) déverrouille les modules Pro **uniquement en développement**. En build de production (`globalThis.__DEV__ === false` ou `NODE_ENV === 'production'`), `isDev` est ignoré et une clé Suite liée à `applicationId` est requise.
+> Ce POC doit être lancé en **mode développement** avec `EXPO_PUBLIC_NAVCORE_DEV_MODE=true`. Cela déverrouille les modules Pro utilisés par la démonstration (voix, ETA et dead reckoning). En build de production (`globalThis.__DEV__ === false` ou `NODE_ENV === 'production'`), `isDev` est ignoré et une clé Suite liée à `applicationId` serait requise.
 
 ---
 
@@ -160,6 +164,13 @@ npx expo start --dev-client
 | `EXPO_PUBLIC_NAVCORE_REPLAY_DIAGNOSTICS` | `true` | Logs détaillés de replay |
 | `EXPO_PUBLIC_NAVCORE_CAPTURED_REPLAY` | `true` | Rejoue une trace capturée de wrong-turn |
 
+## Fonctions de guidage
+
+- **Voix** : le bouton `Voice on/off` active la synthèse vocale native. `VoiceTriggerEngine` choisit quand annoncer une instruction et évite les doublons ; `expo-speech` la prononce sur l'appareil.
+- **ETA** : le panneau supérieur affiche la durée restante et l'heure d'arrivée calculées localement à partir de la vitesse lissée.
+- **Tunnel** : après une absence de fixes GPS, NavCore continue temporairement la position avec le dead reckoning. La bannière `TUNNEL MODE · GPS LOST · POSITION ESTIMATED` distingue toujours cette position estimée d'un GPS réel. Pour la démontrer avec un replay, appuyez sur `Pause` et attendez que le GPS devienne obsolète, puis reprenez le replay.
+- **Stop navigation** : arrête GPS, replay, TTS, rerouting et session NavCore. `Reset demo` recharge ensuite l'itinéraire d'origine et recrée une session propre ; il ne réutilise jamais une route reroutée.
+
 ---
 
 ## Limitations connues
@@ -167,6 +178,5 @@ npx expo start --dev-client
 - Android uniquement (iOS non testé)
 - Pas de localisation en arrière-plan
 - Les tuiles OpenFreeMap nécessitent une connexion internet (Valhalla peut être 100 % local)
-- Pas de guidage vocal en production
 - Pas de cartes hors-ligne
 - La révocation de licence hors-ligne n'est pas instantanée (limitation inhérente au modèle de vérification locale)

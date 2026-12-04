@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { LicenseStatus, NavCoreOptions, NavInstruction } from '@ingissa/navcore-core';
+import * as Speech from 'expo-speech';
+import {
+  ETAEngine,
+  VoiceTriggerEngine,
+  type ETAResult,
+  type LicenseStatus,
+  type NavCoreOptions,
+  type NavCoreState,
+  type NavInstruction,
+  type VoiceCue,
+} from '@ingissa/navcore-core';
 import { useNavCore } from '@ingissa/navcore-react-native';
 import { TelemetryClient, attachNavCoreTelemetry } from '@ingissa/navcore-telemetry';
 import {
@@ -13,6 +23,7 @@ export function useNavigationSession(
   route: NeutralRoute | null,
   location: LocationSample | null,
   externallyDriven = false,
+  isNavigationActive = true,
 ) {
   const instructions = useMemo<NavInstruction[]>(
     () =>
@@ -26,7 +37,10 @@ export function useNavigationSession(
 
   const options = useMemo<NavCoreOptions>(
     () => ({
-      isDev: false,
+      // This reference POC is deliberately run with the SDK development mode
+      // enabled. It unlocks the demonstrative Pro modules (voice, ETA and
+      // dead reckoning) without embedding a commercial key in the sample app.
+      isDev: process.env.EXPO_PUBLIC_NAVCORE_DEV_MODE === 'true',
       // Must match the `bid` claim in a Navcore Suite license. The default
       // mirrors app.json while allowing a white-label build to override it.
       applicationId: process.env.EXPO_PUBLIC_NAVCORE_APPLICATION_ID || 'com.ingissa.navcore.poc',
@@ -45,9 +59,68 @@ export function useNavigationSession(
     speed: location?.speedMetersPerSecond ?? 0,
     routeGeometry: route?.geometry ?? null,
     instructions,
-    isNavigating: route !== null,
+    isNavigating: isNavigationActive && route !== null,
     options,
   });
+
+  const etaEngineRef = useRef(new ETAEngine({ speedWindowSize: 8, fallbackSpeedMs: 6.94 }));
+  const voiceEngineRef = useRef(new VoiceTriggerEngine({
+    earlyTriggerMeters: 120,
+    lateTriggerMeters: 20,
+    reannounceMeters: 250,
+  }));
+  const [eta, setEta] = useState<ETAResult | null>(null);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [lastVoiceCue, setLastVoiceCue] = useState<VoiceCue | null>(null);
+
+  useEffect(() => {
+    etaEngineRef.current.reset();
+    voiceEngineRef.current.setInstructions(instructions);
+    setEta(null);
+    setLastVoiceCue(null);
+    Speech.stop();
+  }, [instructions, route]);
+
+  useEffect(() => {
+    if (!isNavigationActive) {
+      Speech.stop();
+      return;
+    }
+
+    const onUpdate = (value: unknown) => {
+      const state = value as NavCoreState;
+      setEta(etaEngineRef.current.update(state));
+
+      // VoiceTriggerEngine computes timing and deduplication; Expo Speech
+      // performs actual native TTS delivery on the device.
+      if (!voiceEnabled || state.isGpsStale || state.hasArrived) {
+        return;
+      }
+      const cue = voiceEngineRef.current.update(state);
+      if (!cue?.text) {
+        return;
+      }
+      Speech.stop();
+      Speech.speak(cue.text, {
+        rate: cue.priority === 'urgent' ? 1.05 : 0.95,
+        pitch: 1,
+      });
+      setLastVoiceCue(cue);
+    };
+
+    navigation.engine.on('update', onUpdate);
+    return () => navigation.engine.off('update', onUpdate);
+  }, [isNavigationActive, navigation.engine, voiceEnabled]);
+
+  // NavCore performs dead reckoning only while tick() is called after the
+  // last GPS fix. This keeps the tunnel puck moving without inventing fixes.
+  useEffect(() => {
+    if (!isNavigationActive) {
+      return;
+    }
+    const timer = setInterval(() => navigation.engine.tick(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [isNavigationActive, navigation.engine]);
 
   useEffect(() => {
     const enabled = process.env.EXPO_PUBLIC_NAVCORE_TELEMETRY_ENABLED !== 'false';
@@ -119,6 +192,17 @@ export function useNavigationSession(
   const configuredIsDev = options.isDev ?? false;
   const runtimeDiagnosticsEnabled =
     process.env.EXPO_PUBLIC_NAVCORE_LICENSE_DIAGNOSTICS === 'true';
+
+  const stopNavigation = useCallback(() => {
+    Speech.stop();
+    etaEngineRef.current.reset();
+    voiceEngineRef.current.reset();
+    setEta(null);
+    setLastVoiceCue(null);
+    navigation.engine.setRoute([], []);
+    navigation.engine.getOffRouteFSM().reset();
+    navigation.engine.getLifecycleFSM().reset();
+  }, [navigation.engine]);
 
   useEffect(() => {
     const manager = licenseManagerRef.current;
@@ -192,6 +276,13 @@ export function useNavigationSession(
     ...navigation,
     licenseStatus,
     isProEnabled: licenseManager.isProEnabled(),
+    isTunnelMode:
+      isNavigationActive && navigation.isGpsStale && licenseManager.isProEnabled(),
+    eta,
+    voiceEnabled,
+    setVoiceEnabled,
+    lastVoiceCue,
+    stopNavigation,
     startAtomicSession,
     startAtomicSessionFor,
   };
