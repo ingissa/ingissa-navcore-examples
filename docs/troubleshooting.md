@@ -169,3 +169,26 @@ CommandError: No development build (com.ingissa.navcore.poc) for this project is
    ```bash
    npx expo start --dev-client
    ```
+
+---
+
+## 7. Windows `npx expo run:android` / `prebuild`: `npm view expo-template-bare-minimum@sdk-52 dist --json exited with non-zero code: 1`
+
+### Symptom
+```text
+npm view expo-template-bare-minimum@sdk-52 dist --json exited with non-zero code: 1
+× Failed to create the native directory
+You may want to delete the ./ios and/or ./android directories before trying again.
+```
+Even though running `npm view expo-template-bare-minimum@sdk-52 dist --json` directly in your terminal succeeds, `npx expo prebuild` / `npx expo run:android` fails with `Cannot find module '.../node_modules/npm/bin/npm-cli.js'` internally.
+
+### Cause
+`cross-spawn@7.1.0` (used transitively by `@expo/spawn-async`) introduced a Windows regression where batch commands found via `PATH` are invoked as `"npm"` through `cmd.exe`, causing `%~dp0` inside `npm.cmd` to resolve to the project working directory instead of the Node.js installation directory. This is fixed in `cross-spawn@7.1.2`.
+
+### Solution
+Pull the latest `apps/navigation-poc/package-lock.json` and reinstall, or update `cross-spawn` to `>=7.1.2` in `apps/navigation-poc`:
+```bash
+cd apps/navigation-poc
+npm install cross-spawn@7.1.2 --no-save
+npx expo run:android
+```
