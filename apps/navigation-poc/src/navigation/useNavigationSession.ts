@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Speech from 'expo-speech';
 import {
+  computeDeadReckoningOnRoute,
   ETAEngine,
   VoiceTriggerEngine,
   type ETAResult,
@@ -17,13 +18,23 @@ import {
   navCorePackageVersions,
 } from './licenseRuntimeDiagnostics.ts';
 import { startAtomicNavigationSession } from './atomicSessionStart.ts';
-import type { LocationSample, NeutralRoute } from './types.ts';
+import type { Coordinate, LocationSample, NeutralRoute } from './types.ts';
+
+const TUNNEL_PREDICTION_MAX_AGE_MS = 5_000;
+
+function sameEta(left: ETAResult | null, right: ETAResult) {
+  return left !== null
+    && left.etaSeconds === right.etaSeconds
+    && left.distanceRemainingM === right.distanceRemainingM
+    && left.isReliable === right.isReliable;
+}
 
 export function useNavigationSession(
   route: NeutralRoute | null,
   location: LocationSample | null,
   externallyDriven = false,
   isNavigationActive = true,
+  isDeadReckoningTestActive = false,
 ) {
   const instructions = useMemo<NavInstruction[]>(
     () =>
@@ -72,12 +83,24 @@ export function useNavigationSession(
   const [eta, setEta] = useState<ETAResult | null>(null);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [lastVoiceCue, setLastVoiceCue] = useState<VoiceCue | null>(null);
+  const [tunnelPosition, setTunnelPosition] = useState<Coordinate | null>(null);
+  const locationRef = useRef(location);
+  locationRef.current = location;
+  const tunnelAnchorRef = useRef<{
+    coord: Coordinate;
+    routeIndex: number;
+    timestamp: number;
+    speed: number;
+    bearing: number;
+  } | null>(null);
 
   useEffect(() => {
     etaEngineRef.current.reset();
     voiceEngineRef.current.setInstructions(instructions);
-    setEta(null);
-    setLastVoiceCue(null);
+    setEta((current) => current === null ? current : null);
+    setLastVoiceCue((current) => current === null ? current : null);
+    setTunnelPosition(null);
+    tunnelAnchorRef.current = null;
     Speech.stop();
   }, [instructions, route]);
 
@@ -89,7 +112,8 @@ export function useNavigationSession(
 
     const onUpdate = (value: unknown) => {
       const state = value as NavCoreState;
-      setEta(etaEngineRef.current.update(state));
+      const nextEta = etaEngineRef.current.update(state);
+      setEta((current) => sameEta(current, nextEta) ? current : nextEta);
 
       // VoiceTriggerEngine computes timing and deduplication; Expo Speech
       // performs actual native TTS delivery on the device.
@@ -112,15 +136,68 @@ export function useNavigationSession(
     return () => navigation.engine.off('update', onUpdate);
   }, [isNavigationActive, navigation.engine, voiceEnabled]);
 
-  // NavCore performs dead reckoning only while tick() is called after the
-  // last GPS fix. This keeps the tunnel puck moving without inventing fixes.
+  // Save the latest snapped GPS position as a possible test anchor. This does
+  // not call NavCore.tick(), so it cannot alter routing or off-route state.
   useEffect(() => {
-    if (!isNavigationActive) {
+    const latestLocation = locationRef.current;
+    const state = navigation.engine.getState();
+    if (!isNavigationActive || !latestLocation || !state.snappedCoord) {
       return;
     }
-    const timer = setInterval(() => navigation.engine.tick(Date.now()), 250);
+    tunnelAnchorRef.current = {
+      coord: [state.snappedCoord[0], state.snappedCoord[1]],
+      routeIndex: state.progressIndex,
+      timestamp: latestLocation.timestamp,
+      speed: latestLocation.speedMetersPerSecond,
+      bearing: state.bearing,
+    };
+    if (!isDeadReckoningTestActive) {
+      setTunnelPosition((current) => current === null ? current : null);
+    }
+  }, [isDeadReckoningTestActive, isNavigationActive, location?.timestamp, navigation.engine]);
+
+  // Dead reckoning is a manual, visual-only demonstration. It does not wait
+  // for stale GPS, because replay timestamps are also used by rerouting.
+  useEffect(() => {
+    if (!isNavigationActive || !isDeadReckoningTestActive) {
+      setTunnelPosition(null);
+      return;
+    }
+    const anchor = tunnelAnchorRef.current;
+    if (!anchor) {
+      setTunnelPosition(null);
+      return;
+    }
+    const testAnchor = {
+      coord: anchor.coord,
+      idx: anchor.routeIndex,
+      ts: Date.now(),
+      speed: anchor.speed,
+      bearing: anchor.bearing,
+    };
+    const updateTunnelProjection = () => {
+      const prediction = computeDeadReckoningOnRoute(
+        testAnchor,
+        testAnchor.speed,
+        testAnchor.bearing,
+        Date.now(),
+        TUNNEL_PREDICTION_MAX_AGE_MS,
+      );
+      if (!prediction.isActive) {
+        setTunnelPosition((current) => current === null ? current : null);
+        return;
+      }
+      setTunnelPosition((current) => {
+        if (current && Math.abs(current[0] - prediction.predictedCoord[0]) < 0.000001 && Math.abs(current[1] - prediction.predictedCoord[1]) < 0.000001) {
+          return current;
+        }
+        return prediction.predictedCoord;
+      });
+    };
+    updateTunnelProjection();
+    const timer = setInterval(updateTunnelProjection, 250);
     return () => clearInterval(timer);
-  }, [isNavigationActive, navigation.engine]);
+  }, [isDeadReckoningTestActive, isNavigationActive]);
 
   useEffect(() => {
     const enabled = process.env.EXPO_PUBLIC_NAVCORE_TELEMETRY_ENABLED !== 'false';
@@ -199,6 +276,8 @@ export function useNavigationSession(
     voiceEngineRef.current.reset();
     setEta(null);
     setLastVoiceCue(null);
+    setTunnelPosition(null);
+    tunnelAnchorRef.current = null;
     navigation.engine.setRoute([], []);
     navigation.engine.getOffRouteFSM().reset();
     navigation.engine.getLifecycleFSM().reset();
@@ -276,8 +355,8 @@ export function useNavigationSession(
     ...navigation,
     licenseStatus,
     isProEnabled: licenseManager.isProEnabled(),
-    isTunnelMode:
-      isNavigationActive && navigation.isGpsStale && licenseManager.isProEnabled(),
+    isTunnelMode: tunnelPosition !== null,
+    tunnelPosition,
     eta,
     voiceEnabled,
     setVoiceEnabled,

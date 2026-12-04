@@ -135,6 +135,7 @@ export default function App() {
   const [deviationTrail, setDeviationTrail] = useState<Coordinate[]>([]);
   const [sessionKey, setSessionKey] = useState(0);
   const [isNavigationActive, setIsNavigationActive] = useState(true);
+  const [isDeadReckoningTestActive, setIsDeadReckoningTestActive] = useState(false);
   const [positionSource, setPositionSource] = useState<'replay' | 'gps'>('replay');
   const [routeOrigin, setRouteOrigin] = useState<Coordinate>(demoTrip.origin);
   const liveLocation = useForegroundLocation();
@@ -211,6 +212,7 @@ export default function App() {
     activePosition,
     positionSource === 'replay' && replay.timestampedReplayActive,
     isNavigationActive,
+    isDeadReckoningTestActive,
   );
   replaySampleEngineRef.current = navigation.engine;
   const startAtomicSession = navigation.startAtomicSession;
@@ -931,6 +933,7 @@ export default function App() {
     setSnappedTrail([]);
     setDeviationTrail([]);
     setSimulatedDeviationPath([]);
+    setIsDeadReckoningTestActive(false);
     previousRawPositionRef.current = null;
     initialRouteRef.current = null;
     navigation.stopNavigation();
@@ -968,6 +971,7 @@ export default function App() {
     setSnappedTrail([]);
     setDeviationTrail([]);
     setSimulatedDeviationPath([]);
+    setIsDeadReckoningTestActive(false);
     console.info('[navigation-poc] Navigation stopped by the user.');
   }, [liveLocation, navigation, replay]);
 
@@ -978,6 +982,7 @@ export default function App() {
     replay.restartRoute();
     setReplayResetting(false);
     setRerouteStatus('idle');
+    setIsDeadReckoningTestActive(false);
     setRouteError(null);
     void liveLocation.start().then(
       (initialPosition) => {
@@ -1032,6 +1037,10 @@ export default function App() {
       return;
     }
 
+    // The deviation owns replay GPS and rerouting. Stop the independent
+    // visual tunnel test before its two-second confirmation can begin.
+    setIsDeadReckoningTestActive(false);
+
     // Crucially, this does not reset the route, navigation engine, or replay
     // progress. The generated GPS trace begins at the vehicle location at the
     // instant of the click and NavCore decides when it is off route.
@@ -1047,6 +1056,19 @@ export default function App() {
       samples: path.length,
     })}`);
   }, [activePosition, isNavigationActive, navigation.lifecycleState, replay, route]);
+
+  const canTestDeadReckoning =
+    isNavigationActive
+    && navigation.snappedCoord !== null
+    && rerouteStatus === 'idle'
+    && !replay.deviationScenarioActive
+    && !replay.timestampedReplayActive;
+
+  useEffect(() => {
+    if (!canTestDeadReckoning && isDeadReckoningTestActive) {
+      setIsDeadReckoningTestActive(false);
+    }
+  }, [canTestDeadReckoning, isDeadReckoningTestActive]);
 
   const autoStartDoneRef = useRef(false);
   useEffect(() => {
@@ -1159,7 +1181,7 @@ export default function App() {
         </View>
         {navigation.isTunnelMode ? (
           <View style={styles.tunnelBanner}>
-            <Text style={styles.tunnelBannerText}>TUNNEL MODE · GPS LOST · POSITION ESTIMATED</Text>
+            <Text style={styles.tunnelBannerText}>TUNNEL TEST · POSITION ESTIMATED</Text>
           </View>
         ) : null}
         <View
@@ -1235,6 +1257,18 @@ export default function App() {
             accessibilityLabel={navigation.voiceEnabled ? 'Disable voice guidance' : 'Enable voice guidance'}
           >
             <Text style={styles.buttonText}>{navigation.voiceEnabled ? 'Voice on' : 'Voice off'}</Text>
+          </Pressable>
+          <Pressable
+            style={[
+              styles.tunnelTestButton,
+              isDeadReckoningTestActive ? styles.tunnelTestButtonActive : null,
+              !canTestDeadReckoning && !isDeadReckoningTestActive ? styles.tunnelTestButtonDisabled : null,
+            ]}
+            onPress={() => setIsDeadReckoningTestActive((active) => !active)}
+            disabled={!canTestDeadReckoning && !isDeadReckoningTestActive}
+            accessibilityLabel={isDeadReckoningTestActive ? 'Stop dead reckoning test' : 'Start dead reckoning test'}
+          >
+            <Text style={styles.buttonText}>{isDeadReckoningTestActive ? 'Stop tunnel test' : 'Test tunnel'}</Text>
           </Pressable>
           <Pressable
             style={[
@@ -1331,7 +1365,7 @@ export default function App() {
             <Diagnostic label="Voice guidance" value={navigation.voiceEnabled ? 'Enabled (native TTS)' : 'Disabled'} />
             <Diagnostic label="Last voice cue" value={navigation.lastVoiceCue?.text ?? '--'} />
             <Diagnostic label="Estimated arrival" value={navigation.eta ? `${formatArrivalTime(navigation.eta.etaMs)} · ${formatRemainingTime(navigation.eta.etaSeconds)}` : '--'} />
-            <Diagnostic label="Tunnel mode" value={navigation.isTunnelMode ? `Estimated · GPS age ${Math.round(navigation.gpsAgeMs / 1000)} s` : 'GPS available'} />
+            <Diagnostic label="Dead reckoning" value={navigation.isTunnelMode ? 'Manual tunnel test active' : 'Manual test stopped'} />
           </View>
         ) : null}
       </View>
@@ -1492,6 +1526,9 @@ const styles = StyleSheet.create({
   secondaryButtonText: { color: '#e2e8f0', fontWeight: '700', fontSize: 12 },
   voiceButton: { backgroundColor: '#0f766e', paddingHorizontal: 12, paddingVertical: 11, borderRadius: 12 },
   voiceButtonDisabled: { backgroundColor: '#64748b', paddingHorizontal: 12, paddingVertical: 11, borderRadius: 12 },
+  tunnelTestButton: { backgroundColor: '#7c3aed', paddingHorizontal: 12, paddingVertical: 11, borderRadius: 12 },
+  tunnelTestButtonActive: { backgroundColor: '#a21caf' },
+  tunnelTestButtonDisabled: { backgroundColor: '#64748b', opacity: 0.65 },
   deviateButton: {
     backgroundColor: '#d97706',
     paddingHorizontal: 13,

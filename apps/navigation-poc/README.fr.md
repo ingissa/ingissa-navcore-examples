@@ -23,7 +23,7 @@ Ce dossier est l'intégration officielle du POC dans `ingissa-navcore-examples`.
 | **Replay de scénarios** | Fixtures JSON de scénarios de navigation reproductibles |
 | **Guidage vocal natif** | `VoiceTriggerEngine` + `expo-speech`, activable depuis l'interface |
 | **Heure d'arrivée** | `ETAEngine` local : durée restante et heure d'arrivée estimée |
-| **Mode tunnel** | Dead reckoning quand le GPS devient obsolète, avec bannière explicite |
+| **Test tunnel manuel** | Test de dead reckoning explicite et isolé, avec bannière de position estimée |
 | **Arrêt et reset** | Arrêt complet de la session ou rechargement de l'itinéraire initial |
 
 > [!IMPORTANT]
@@ -168,7 +168,7 @@ npx expo start --dev-client
 
 - **Voix** : le bouton `Voice on/off` active la synthèse vocale native. `VoiceTriggerEngine` choisit quand annoncer une instruction et évite les doublons ; `expo-speech` la prononce sur l'appareil.
 - **ETA** : le panneau supérieur affiche la durée restante et l'heure d'arrivée calculées localement à partir de la vitesse lissée.
-- **Tunnel** : après une absence de fixes GPS, NavCore continue temporairement la position avec le dead reckoning. La bannière `TUNNEL MODE · GPS LOST · POSITION ESTIMATED` distingue toujours cette position estimée d'un GPS réel. Pour la démontrer avec un replay, appuyez sur `Pause` et attendez que le GPS devienne obsolète, puis reprenez le replay.
+- **Test tunnel manuel** : `Test tunnel` lance pendant cinq secondes une prédiction de dead reckoning uniquement visuelle depuis le dernier ancrage GPS snappé. Elle ne fabrique jamais de fix GPS, n'avance pas la progression, et est arrêtée/désactivée pendant un replay, une déviation ou un recalcul. La bannière `TUNNEL TEST · POSITION ESTIMATED` la distingue du GPS réel.
 - **Stop navigation** : arrête GPS, replay, TTS, rerouting et session NavCore. `Reset demo` recharge ensuite l'itinéraire d'origine et recrée une session propre ; il ne réutilise jamais une route reroutée.
 
 ---

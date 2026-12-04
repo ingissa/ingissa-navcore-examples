@@ -23,7 +23,7 @@ This directory is the official POC integration inside `ingissa-navcore-examples`
 | **Scenario replay** | Reproducible JSON navigation scenario fixtures |
 | **Native voice guidance** | `VoiceTriggerEngine` + `expo-speech`, toggled in the interface |
 | **Arrival estimate** | Local `ETAEngine` remaining time and arrival time |
-| **Tunnel mode** | Dead reckoning while GPS is stale, with an explicit banner |
+| **Manual tunnel test** | Explicit, isolated dead-reckoning test with an estimated-position banner |
 | **Stop and reset** | Fully stop a session or reload the original route |
 
 > [!IMPORTANT]
@@ -171,7 +171,7 @@ npx expo start --dev-client
 
 - **Voice**: the `Voice on/off` control enables native TTS. `VoiceTriggerEngine` decides when to announce an instruction and deduplicates cues; `expo-speech` speaks it on the device.
 - **ETA**: the top panel shows locally calculated remaining time and estimated arrival from a rolling speed average.
-- **Tunnel mode**: after GPS fixes become stale, NavCore temporarily continues the vehicle position through dead reckoning. The `TUNNEL MODE · GPS LOST · POSITION ESTIMATED` banner always distinguishes it from real GPS. To demonstrate it with replay, press `Pause`, wait for GPS to become stale, then resume the replay.
+- **Manual tunnel test**: `Test tunnel` starts a five-second, visual-only dead-reckoning prediction from the last snapped GPS anchor. It never fabricates a GPS fix or advances routing progress, and is stopped/disabled during replay, deviation, or rerouting. The `TUNNEL TEST · POSITION ESTIMATED` banner distinguishes it from real GPS.
 - **Stop navigation**: stops GPS, replay, TTS, rerouting, and the NavCore session. `Reset demo` then reloads the original route and creates a clean session; it never reuses a rerouted route.
 
 ---
